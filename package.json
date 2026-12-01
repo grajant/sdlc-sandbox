@@ -1,0 +1,12 @@
+{
+  "name": "sdlc-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Small order-pricing library used to exercise the SDLC framework end to end.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test",
+    "lint": "node --check src/*.js test/*.js"
+  }
+}
