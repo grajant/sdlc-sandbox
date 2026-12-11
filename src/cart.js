@@ -2,6 +2,7 @@
 
 export function lineTotal(line) {
   if (!Number.isInteger(line.quantity) || line.quantity < 1) throw new RangeError(`invalid quantity for ${line.sku}`);
+  if (!Number.isInteger(line.unitPriceCents) || line.unitPriceCents < 0) throw new RangeError(`invalid unit price for ${line.sku}`);
   return line.unitPriceCents * line.quantity;
 }
 
