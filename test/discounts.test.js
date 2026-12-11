@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyDiscount } from "../src/discounts.js";
+import { toCents } from "../src/money.js";
 
 test("discounts never go below zero", () => {
   assert.equal(applyDiscount(1000, { type: "percent", value: 10 }), 900);
   assert.equal(applyDiscount(1000, { type: "fixed", valueCents: 1500 }), 0);
   assert.throws(() => applyDiscount(1000, { type: "percent", value: 120 }), RangeError);
+});
+
+test("a percent discount rounds half-cent ties with the toCents tie-break", () => {
+  assert.equal(applyDiscount(333, { type: "percent", value: 15 }), 283);
+  assert.equal(applyDiscount(150, { type: "percent", value: 1 }), 149);
+  assert.equal(applyDiscount(50, { type: "percent", value: 1 }), 50);
+  // 150 cents less 1% is exactly 148.5 cents; toCents reads the same exact tie.
+  assert.equal(toCents(1.485), 149);
 });
 
 test("a valid fixed discount subtracts integer cents", () => {

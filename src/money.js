@@ -1,8 +1,62 @@
 // Money is handled in integer cents to avoid floating-point rounding.
+//
+// Half-cent ties follow exact-decimal round-half-up: the canonical decimal text
+// of a finite number is read as an exact rational and rounded to the nearest
+// cent, with an exact half going to the value farther from zero. Reading the
+// decimal text makes the result independent of whether an intermediate binary64
+// product lands just below, exactly on, or just above a half-cent boundary, and
+// gives toCents and percent discounts a single tie-break.
+
+const DECIMAL_TEXT = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/;
+const TEN = 10n;
+const HUNDRED = 100n;
+
+// Reads value's canonical decimal text, or null when it has no finite reading.
+function readDecimal(value) {
+  const match = DECIMAL_TEXT.exec(String(value));
+  if (!match) return null;
+  const [, sign, whole, fraction = "", exponent = "0"] = match;
+  return {
+    negative: sign === "-",
+    coefficient: BigInt(whole + fraction),
+    scale: Number(exponent) - fraction.length,
+  };
+}
+
+// Rewrites coefficient * 10 ** scale as an exact numerator / denominator pair.
+function asFraction({ coefficient, scale }) {
+  if (scale >= 0) return { numerator: coefficient * TEN ** BigInt(scale), denominator: 1n };
+  return { numerator: coefficient, denominator: TEN ** BigInt(-scale) };
+}
+
+// Rounds numerator / denominator to a whole number, an exact half away from zero.
+function roundHalfAwayFromZero(negative, numerator, denominator) {
+  const magnitude = numerator < 0n ? -numerator : numerator;
+  const quotient = magnitude / denominator;
+  const remainder = magnitude % denominator;
+  const rounded = remainder * 2n >= denominator ? quotient + 1n : quotient;
+  if (rounded === 0n) return 0;
+  return negative ? -Number(rounded) : Number(rounded);
+}
 
 export function toCents(amount) {
   if (typeof amount !== "number" || !Number.isFinite(amount)) throw new TypeError("amount must be a finite number");
-  return Math.round(amount * 100);
+  const { negative, coefficient, scale } = readDecimal(amount);
+  const cents = asFraction({ coefficient, scale: scale + 2 });
+  return roundHalfAwayFromZero(negative, cents.numerator, cents.denominator);
+}
+
+// Discounted cents for a percent discount on integer cents, rounded with the
+// same exact-decimal tie-break as toCents.
+export function percentDiscountedCents(totalCents, percent) {
+  const total = readDecimal(totalCents);
+  const rate = readDecimal(percent);
+  if (!total || !rate) return Math.round(totalCents * (1 - percent / 100));
+  const amount = asFraction(total);
+  const share = asFraction(rate);
+  const numerator = amount.numerator * (HUNDRED * share.denominator - share.numerator);
+  const denominator = amount.denominator * HUNDRED * share.denominator;
+  return roundHalfAwayFromZero(total.negative, numerator, denominator);
 }
 
 export function formatCents(cents, currency = "USD") {
