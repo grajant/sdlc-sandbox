@@ -7,6 +7,11 @@ export function applyDiscount(totalCents, discount) {
     if (discount.value < 0 || discount.value > 100) throw new RangeError("percent discount must be between 0 and 100");
     return Math.max(0, Math.round(totalCents * (1 - discount.value / 100)));
   }
-  if (discount.type === "fixed") return Math.max(0, totalCents - discount.valueCents);
+  if (discount.type === "fixed") {
+    if (!Number.isInteger(discount.valueCents) || discount.valueCents < 0) {
+      throw new RangeError("fixed discount must be a non-negative integer number of cents");
+    }
+    return Math.max(0, totalCents - discount.valueCents);
+  }
   throw new TypeError(`unknown discount type ${discount.type}`);
 }
