@@ -61,5 +61,14 @@ export function percentDiscountedCents(totalCents, percent) {
 
 export function formatCents(cents, currency = "USD") {
   if (!Number.isInteger(cents)) throw new TypeError("cents must be an integer");
-  return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
+  let formatter;
+  try {
+    formatter = new Intl.NumberFormat("en-US", { style: "currency", currency });
+  } catch (error) {
+    // Intl rejects codes that are not well-formed three-letter currency codes.
+    // Surface that as an error owned by formatCents instead of Intl's raw message.
+    if (!(error instanceof RangeError)) throw error;
+    throw new RangeError(`formatCents: invalid currency code ${String(currency)}`);
+  }
+  return formatter.format(cents / 100);
 }
