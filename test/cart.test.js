@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lineTotal, subtotal } from "../src/cart.js";
+import { MAX_LINE_QUANTITY, lineTotal, subtotal } from "../src/cart.js";
 
 const lines = [{ sku: "A", unitPriceCents: 1000, quantity: 2 }, { sku: "B", unitPriceCents: 550, quantity: 1 }];
 
@@ -63,4 +63,51 @@ test("an invalid quantity still throws the existing quantity error", () => {
     () => subtotal([{ sku: "C", unitPriceCents: 100, quantity: 1.5 }]),
     (error) => error instanceof RangeError && /invalid quantity for C/.test(error.message),
   );
+});
+
+test("the inclusive quantity cap is the recommended 2627099", () => {
+  assert.equal(MAX_LINE_QUANTITY, 2627099);
+});
+
+test("lineTotal accepts a quantity at the cap and returns the exact product", () => {
+  for (const unitPriceCents of [0, 1, 1000, 9999999, 10000000]) {
+    assert.equal(lineTotal({ sku: "ATCAP", unitPriceCents, quantity: MAX_LINE_QUANTITY }), unitPriceCents * MAX_LINE_QUANTITY);
+  }
+});
+
+test("subtotal sums accepted lines at the quantity cap", () => {
+  const capped = [
+    { sku: "A", unitPriceCents: 1000000, quantity: MAX_LINE_QUANTITY },
+    { sku: "B", unitPriceCents: 2000000, quantity: MAX_LINE_QUANTITY },
+  ];
+  assert.equal(subtotal(capped), 3000000 * MAX_LINE_QUANTITY);
+});
+
+test("lineTotal rejects a quantity above the cap naming the sku", () => {
+  for (const unitPriceCents of [0, 550, 10000000]) {
+    assert.throws(
+      () => lineTotal({ sku: "OVER", unitPriceCents, quantity: MAX_LINE_QUANTITY + 1 }),
+      (error) => {
+        assert.ok(error instanceof RangeError);
+        assert.match(error.message, /OVER/);
+        return true;
+      },
+    );
+  }
+});
+
+test("subtotal surfaces the over-cap RangeError instead of a total", () => {
+  assert.throws(
+    () => subtotal([...lines, { sku: "OVER", unitPriceCents: 1000, quantity: MAX_LINE_QUANTITY + 1 }]),
+    (error) => error instanceof RangeError && /OVER/.test(error.message),
+  );
+});
+
+test("the quantity checks still run before the cap check", () => {
+  for (const quantity of [0, -1, 1.5, MAX_LINE_QUANTITY + 0.5, "3", NaN]) {
+    assert.throws(
+      () => lineTotal({ sku: "PRE", unitPriceCents: 100, quantity }),
+      (error) => error instanceof RangeError && /invalid quantity for PRE/.test(error.message),
+    );
+  }
 });
