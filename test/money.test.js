@@ -33,3 +33,31 @@ test("formatCents formats US dollars", () => {
   assert.equal(formatCents(123456), "$1,234.56");
   assert.throws(() => formatCents(1.5), TypeError);
 });
+
+test("formatCents rejects currency codes Intl.NumberFormat rejects", () => {
+  let error;
+  try {
+    formatCents(123456, "US");
+  } catch (caught) {
+    error = caught;
+  }
+  assert.ok(error instanceof RangeError, "expected a RangeError for an invalid currency code");
+  assert.match(error.message, /US/);
+  assert.match(error.message, /formatCents/);
+});
+
+test("formatCents formats other currencies Intl.NumberFormat accepts", () => {
+  const euros = formatCents(123456, "EUR");
+  assert.equal(euros, "€1,234.56");
+  assert.notEqual(euros, "$1,234.56");
+});
+
+test("formatCents accepts lowercase three-letter currency codes", () => {
+  assert.equal(formatCents(123456, "eur"), formatCents(123456, "EUR"));
+});
+
+test("formatCents keeps three-letter codes Intl accepts outside any catalog", () => {
+  const formatted = formatCents(123456, "XYZ");
+  assert.ok(formatted.includes("1,234.56"));
+  assert.notEqual(formatted, "$1,234.56");
+});
