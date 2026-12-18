@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_LINE_QUANTITY, lineTotal, subtotal } from "../src/cart.js";
+import { MAX_LINE_QUANTITY, itemCount, lineTotal, subtotal } from "../src/cart.js";
 
 const lines = [{ sku: "A", unitPriceCents: 1000, quantity: 2 }, { sku: "B", unitPriceCents: 550, quantity: 1 }];
 
@@ -110,4 +110,35 @@ test("the quantity checks still run before the cap check", () => {
       (error) => error instanceof RangeError && /invalid quantity for PRE/.test(error.message),
     );
   }
+});
+
+test("itemCount returns 0 for an empty cart", () => {
+  assert.equal(itemCount([]), 0);
+});
+
+test("itemCount sums the quantity of every line", () => {
+  assert.equal(
+    itemCount([
+      { sku: "A", unitPriceCents: 1000, quantity: 2 },
+      { sku: "B", unitPriceCents: 550, quantity: 3 },
+    ]),
+    5,
+  );
+});
+
+test("itemCount rejects invalid quantities with a RangeError naming the sku", () => {
+  for (const quantity of [0, -1, 1.5, MAX_LINE_QUANTITY + 0.5, "3", NaN, undefined]) {
+    assert.throws(
+      () => itemCount([...lines, { sku: "BADQ", unitPriceCents: 100, quantity }]),
+      (error) => error instanceof RangeError && /invalid quantity for BADQ/.test(error.message),
+    );
+  }
+});
+
+test("itemCount rejects a quantity above the cap naming the sku", () => {
+  assert.throws(
+    () => itemCount([{ sku: "OVER", unitPriceCents: 1000, quantity: MAX_LINE_QUANTITY + 1 }]),
+    (error) => error instanceof RangeError && /OVER/.test(error.message),
+  );
+  assert.equal(itemCount([{ sku: "ATCAP", unitPriceCents: 1000, quantity: MAX_LINE_QUANTITY }]), MAX_LINE_QUANTITY);
 });
