@@ -194,6 +194,61 @@ test("POST /orders/total returns 400 with an error message when pricing rejects 
   });
 });
 
+test("POST /orders/total includes totalFormatted in USD by default", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lines: [{ sku: "A", unitPriceCents: 900, quantity: 1 }] }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.totalFormatted, "$9.72");
+    assert.equal(body.orderTotal, 972);
+    assert.equal(body.itemCount, 1);
+    assert.equal(body.subtotalCents, 900);
+    assert.equal(body.discountedCents, 900);
+    assert.equal(body.taxCents, 72);
+    assert.equal(body.totalCents, 972);
+  });
+});
+
+test("POST /orders/total formats totalFormatted in the requested currency", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lines: [{ sku: "A", unitPriceCents: 900, quantity: 1 }], currency: "EUR" }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.totalFormatted, "\u20ac9.72");
+    assert.equal(body.orderTotal, 972);
+    assert.equal(body.itemCount, 1);
+    assert.equal(body.subtotalCents, 900);
+    assert.equal(body.discountedCents, 900);
+    assert.equal(body.taxCents, 72);
+    assert.equal(body.totalCents, 972);
+  });
+});
+
+test("POST /orders/total returns 400 without totalFormatted when the currency is rejected", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lines: [{ sku: "A", unitPriceCents: 900, quantity: 1 }], currency: "US" }),
+    });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.deepEqual(Object.keys(body), ["error"]);
+    assert.equal(typeof body.error, "string");
+    assert.match(body.error, /US/);
+    assert.match(body.error, /formatCents/);
+    assert.equal("totalFormatted" in body, false);
+  });
+});
+
 test("unknown paths return 404", async () => {
   await withServer(async (port) => {
     for (const pathname of ["/", "/unknown", "/orders", "/health/extra"]) {
