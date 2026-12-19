@@ -1,6 +1,7 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { itemCount } from "./cart.js";
+import { discountForCode } from "./discounts.js";
 import { formatCents } from "./money.js";
 import { orderTotal } from "./order.js";
 
@@ -55,7 +56,13 @@ export function createServer() {
           if (!payload || typeof payload !== "object" || !Array.isArray(payload.lines)) {
             throw new RangeError("lines must be an array");
           }
-          const options = { discount: payload.discount ?? null };
+          const hasDiscountCode = payload.discountCode !== undefined && payload.discountCode !== null;
+          if (hasDiscountCode && payload.discount !== undefined && payload.discount !== null) {
+            throw new RangeError("provide either discount or discountCode, not both");
+          }
+          const options = {
+            discount: hasDiscountCode ? discountForCode(payload.discountCode) : payload.discount ?? null,
+          };
           if (payload.taxRate !== undefined) options.taxRate = payload.taxRate;
           const totals = orderTotal(payload.lines, options);
           const count = itemCount(payload.lines);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyDiscount } from "../src/discounts.js";
+import { applyDiscount, discountForCode } from "../src/discounts.js";
 import { toCents } from "../src/money.js";
 
 test("discounts never go below zero", () => {
@@ -51,4 +51,24 @@ test("a falsy discount passes the total through and an unknown type throws TypeE
   assert.equal(applyDiscount(1000, null), 1000);
   assert.equal(applyDiscount(1000, undefined), 1000);
   assert.throws(() => applyDiscount(1000, { type: "bogus" }), TypeError);
+});
+
+test("discountForCode resolves SAVE10 to a percent discount rounded down", () => {
+  assert.deepEqual(discountForCode("SAVE10"), { type: "percent", value: 10, rounding: "down" });
+  assert.equal(applyDiscount(2550, discountForCode("SAVE10")), 2295);
+  assert.equal(applyDiscount(999, discountForCode("SAVE10")), 900);
+  assert.equal(applyDiscount(1001, discountForCode("SAVE10")), 901);
+  assert.equal(applyDiscount(5, discountForCode("SAVE10")), 5);
+});
+
+test("discountForCode resolves FLAT500 to a fixed 500-cent discount that floors at zero", () => {
+  assert.deepEqual(discountForCode("FLAT500"), { type: "fixed", valueCents: 500 });
+  assert.equal(applyDiscount(2550, discountForCode("FLAT500")), 2050);
+  assert.equal(applyDiscount(300, discountForCode("FLAT500")), 0);
+});
+
+test("discountForCode rejects any other code", () => {
+  for (const code of ["BOGUS", "save10", "FLAT100", "", null, undefined, 10]) {
+    assert.throws(() => discountForCode(code), RangeError);
+  }
 });
