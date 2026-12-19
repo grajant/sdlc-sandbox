@@ -1,6 +1,7 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
 import { itemCount } from "./cart.js";
+import { formatCents } from "./money.js";
 import { orderTotal } from "./order.js";
 
 export const DEFAULT_HOST = "127.0.0.1";
@@ -58,6 +59,7 @@ export function createServer() {
           if (payload.taxRate !== undefined) options.taxRate = payload.taxRate;
           const totals = orderTotal(payload.lines, options);
           const count = itemCount(payload.lines);
+          const totalFormatted = formatCents(totals.totalCents, payload.currency ?? "USD");
           sendJson(res, 200, {
             orderTotal: totals.totalCents,
             itemCount: count,
@@ -65,6 +67,7 @@ export function createServer() {
             discountedCents: totals.discountedCents,
             taxCents: totals.taxCents,
             totalCents: totals.totalCents,
+            totalFormatted,
           });
         } catch (error) {
           sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) });
