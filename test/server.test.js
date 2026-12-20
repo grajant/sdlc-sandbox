@@ -166,6 +166,81 @@ test("POST /orders/total accepts a request without a discount", async () => {
   });
 });
 
+test("POST /orders/total applies the SAVE10 discount code rounded down to whole cents", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lines, discountCode: "SAVE10" }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.orderTotal, 2479);
+    assert.equal(body.itemCount, 3);
+    assert.equal(body.subtotalCents, 2550);
+    assert.equal(body.discountedCents, 2295);
+    assert.equal(body.taxCents, 184);
+    assert.equal(body.totalCents, 2479);
+    assert.equal(body.totalFormatted, "$24.79");
+  });
+});
+
+test("POST /orders/total applies the FLAT500 discount code without going below zero", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lines, discountCode: "FLAT500" }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.orderTotal, 2214);
+    assert.equal(body.subtotalCents, 2550);
+    assert.equal(body.discountedCents, 2050);
+    assert.equal(body.taxCents, 164);
+    assert.equal(body.totalCents, 2214);
+
+    const small = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lines: [{ sku: "A", unitPriceCents: 300, quantity: 1 }], discountCode: "FLAT500" }),
+    });
+    assert.equal(small.status, 200);
+    const smallBody = await small.json();
+    assert.equal(smallBody.discountedCents, 0);
+    assert.equal(smallBody.totalCents, 0);
+  });
+});
+
+test("POST /orders/total rejects unknown or invalid discount codes with 400", async () => {
+  await withServer(async (port) => {
+    for (const discountCode of ["BOGUS", "save10", "FLAT100", "", 10]) {
+      const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ lines, discountCode }),
+      });
+      assert.equal(response.status, 400, `expected 400 for ${JSON.stringify(discountCode)}`);
+      const body = await response.json();
+      assert.equal(typeof body.error, "string");
+      assert.match(body.error, /unknown discount code/);
+    }
+  });
+});
+
+test("POST /orders/total rejects a request supplying both discount and discountCode", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ lines, discount: { type: "fixed", valueCents: 550 }, discountCode: "SAVE10" }),
+    });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.equal(typeof body.error, "string");
+  });
+});
+
 test("POST /orders/total returns 400 with an error message for invalid JSON", async () => {
   await withServer(async (port) => {
     const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
