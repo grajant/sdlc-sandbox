@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_LINE_QUANTITY, itemCount, lineTotal, subtotal } from "../src/cart.js";
+import { MAX_LINE_QUANTITY, itemCount, lineTotal, mergeLines, subtotal } from "../src/cart.js";
 
 const lines = [{ sku: "A", unitPriceCents: 1000, quantity: 2 }, { sku: "B", unitPriceCents: 550, quantity: 1 }];
 
@@ -110,6 +110,93 @@ test("the quantity checks still run before the cap check", () => {
       (error) => error instanceof RangeError && /invalid quantity for PRE/.test(error.message),
     );
   }
+});
+
+test("mergeLines combines non-contiguous duplicate SKUs in first-seen order without mutating input", () => {
+  const input = [
+    { sku: "A", unitPriceCents: 1000, quantity: 2 },
+    { sku: "B", unitPriceCents: 550, quantity: 1 },
+    { sku: "A", unitPriceCents: 1000, quantity: 3 },
+  ];
+  const snapshot = structuredClone(input);
+  assert.deepEqual(mergeLines(input), [
+    { sku: "A", unitPriceCents: 1000, quantity: 5 },
+    { sku: "B", unitPriceCents: 550, quantity: 1 },
+  ]);
+  assert.deepEqual(input, snapshot);
+  assert.equal(lineTotal({ sku: "A", unitPriceCents: 1000, quantity: 2 }), 2000);
+});
+
+test("mergeLines returns a new line for a single accepted input line", () => {
+  const input = [{ sku: "SOLO", unitPriceCents: 0, quantity: 1 }];
+  const result = mergeLines(input);
+  assert.deepEqual(result, [{ sku: "SOLO", unitPriceCents: 0, quantity: 1 }]);
+  assert.notEqual(result, input);
+  assert.notEqual(result[0], input[0]);
+});
+
+test("mergeLines rejects a SKU whose unit prices disagree naming the SKU", () => {
+  assert.throws(
+    () => mergeLines([
+      { sku: "A", unitPriceCents: 1000, quantity: 1 },
+      { sku: "B", unitPriceCents: 550, quantity: 1 },
+      { sku: "A", unitPriceCents: 1001, quantity: 2 },
+    ]),
+    (error) => {
+      assert.ok(error instanceof RangeError);
+      assert.match(error.message, /A/);
+      return true;
+    },
+  );
+});
+
+test("mergeLines accepts a summed quantity at the cap and rejects one above it like lineTotal", () => {
+  assert.deepEqual(
+    mergeLines([
+      { sku: "CAP", unitPriceCents: 100, quantity: MAX_LINE_QUANTITY - 1 },
+      { sku: "CAP", unitPriceCents: 100, quantity: 1 },
+    ]),
+    [{ sku: "CAP", unitPriceCents: 100, quantity: MAX_LINE_QUANTITY }],
+  );
+  const overLine = { sku: "CAP", unitPriceCents: 100, quantity: MAX_LINE_QUANTITY + 1 };
+  let lineTotalMessage;
+  try {
+    lineTotal(overLine);
+  } catch (error) {
+    lineTotalMessage = error.message;
+  }
+  assert.throws(
+    () => mergeLines([
+      { sku: "CAP", unitPriceCents: 100, quantity: MAX_LINE_QUANTITY },
+      { sku: "CAP", unitPriceCents: 100, quantity: 1 },
+    ]),
+    (error) => {
+      assert.ok(error instanceof RangeError);
+      assert.equal(error.message, lineTotalMessage);
+      assert.equal(error.message, `quantity above ${MAX_LINE_QUANTITY} for CAP`);
+      return true;
+    },
+  );
+});
+
+test("mergeLines rejects invalid quantities per line without adding them to a sibling", () => {
+  for (const quantity of [0, -1, 1.5, "2", Number.NaN, undefined]) {
+    assert.throws(
+      () => mergeLines([
+        { sku: "A", unitPriceCents: 1000, quantity: 2 },
+        { sku: "A", unitPriceCents: 1000, quantity },
+      ]),
+      (error) => error instanceof RangeError && error.message === "invalid quantity for A",
+    );
+  }
+  assert.throws(
+    () => mergeLines([
+      { sku: "A", unitPriceCents: 1000, quantity: 2 },
+      { sku: "B", unitPriceCents: 550, quantity: 1 },
+      { sku: "A", unitPriceCents: 1000, quantity: 0 },
+    ]),
+    (error) => error instanceof RangeError && error.message === "invalid quantity for A",
+  );
 });
 
 test("itemCount returns 0 for an empty cart", () => {
