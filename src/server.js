@@ -76,6 +76,7 @@ export function createServer() {
             taxCents: totals.taxCents,
             totalCents: totals.totalCents,
             totalFormatted,
+            lines,
           });
         } catch (error) {
           sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) });

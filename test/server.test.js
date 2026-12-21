@@ -163,6 +163,7 @@ test("POST /orders/total accepts a request without a discount", async () => {
     assert.equal(body.discountedCents, 2550);
     assert.equal(body.taxCents, 204);
     assert.equal(body.totalCents, 2754);
+    assert.deepEqual(body.lines, lines);
   });
 });
 
@@ -269,6 +270,31 @@ test("POST /orders/total returns 400 with an error message when pricing rejects 
   });
 });
 
+test("POST /orders/total returns one merged line with summed quantity for duplicate same-price SKUs", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        lines: [
+          { sku: "A", unitPriceCents: 1000, quantity: 1 },
+          { sku: "A", unitPriceCents: 1000, quantity: 1 },
+        ],
+      }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.lines, [{ sku: "A", unitPriceCents: 1000, quantity: 2 }]);
+    assert.equal(body.itemCount, 2);
+    assert.equal(body.subtotalCents, 2000);
+    assert.equal(body.discountedCents, 2000);
+    assert.equal(body.taxCents, 160);
+    assert.equal(body.totalCents, 2160);
+    assert.equal(body.orderTotal, 2160);
+    assert.equal(body.totalFormatted, "$21.60");
+  });
+});
+
 test("POST /orders/total merges duplicate SKU lines and totals the merged line", async () => {
   await withServer(async (port) => {
     const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
@@ -284,6 +310,10 @@ test("POST /orders/total merges duplicate SKU lines and totals the merged line",
     });
     assert.equal(response.status, 200);
     const body = await response.json();
+    assert.deepEqual(body.lines, [
+      { sku: "A", unitPriceCents: 1000, quantity: 5 },
+      { sku: "B", unitPriceCents: 550, quantity: 1 },
+    ]);
     assert.equal(body.itemCount, 6);
     assert.equal(body.subtotalCents, 5550);
     assert.equal(body.discountedCents, 5550);
