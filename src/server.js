@@ -1,6 +1,6 @@
 import http from "node:http";
 import { pathToFileURL } from "node:url";
-import { itemCount } from "./cart.js";
+import { itemCount, mergeLines } from "./cart.js";
 import { discountForCode } from "./discounts.js";
 import { formatCents } from "./money.js";
 import { orderTotal } from "./order.js";
@@ -64,8 +64,9 @@ export function createServer() {
             discount: hasDiscountCode ? discountForCode(payload.discountCode) : payload.discount ?? null,
           };
           if (payload.taxRate !== undefined) options.taxRate = payload.taxRate;
-          const totals = orderTotal(payload.lines, options);
-          const count = itemCount(payload.lines);
+          const lines = mergeLines(payload.lines);
+          const totals = orderTotal(lines, options);
+          const count = itemCount(lines);
           const totalFormatted = formatCents(totals.totalCents, payload.currency ?? "USD");
           sendJson(res, 200, {
             orderTotal: totals.totalCents,
@@ -75,6 +76,7 @@ export function createServer() {
             taxCents: totals.taxCents,
             totalCents: totals.totalCents,
             totalFormatted,
+            lines,
           });
         } catch (error) {
           sendJson(res, 400, { error: error instanceof Error ? error.message : String(error) });

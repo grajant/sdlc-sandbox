@@ -163,6 +163,7 @@ test("POST /orders/total accepts a request without a discount", async () => {
     assert.equal(body.discountedCents, 2550);
     assert.equal(body.taxCents, 204);
     assert.equal(body.totalCents, 2754);
+    assert.deepEqual(body.lines, lines);
   });
 });
 
@@ -266,6 +267,100 @@ test("POST /orders/total returns 400 with an error message when pricing rejects 
     const body = await response.json();
     assert.equal(typeof body.error, "string");
     assert.match(body.error, /invalid quantity for C/);
+  });
+});
+
+test("POST /orders/total returns one merged line with summed quantity for duplicate same-price SKUs", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        lines: [
+          { sku: "A", unitPriceCents: 1000, quantity: 1 },
+          { sku: "A", unitPriceCents: 1000, quantity: 1 },
+        ],
+      }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.lines, [{ sku: "A", unitPriceCents: 1000, quantity: 2 }]);
+    assert.equal(body.itemCount, 2);
+    assert.equal(body.subtotalCents, 2000);
+    assert.equal(body.discountedCents, 2000);
+    assert.equal(body.taxCents, 160);
+    assert.equal(body.totalCents, 2160);
+    assert.equal(body.orderTotal, 2160);
+    assert.equal(body.totalFormatted, "$21.60");
+  });
+});
+
+test("POST /orders/total merges duplicate SKU lines and totals the merged line", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        lines: [
+          { sku: "A", unitPriceCents: 1000, quantity: 2 },
+          { sku: "B", unitPriceCents: 550, quantity: 1 },
+          { sku: "A", unitPriceCents: 1000, quantity: 3 },
+        ],
+      }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.lines, [
+      { sku: "A", unitPriceCents: 1000, quantity: 5 },
+      { sku: "B", unitPriceCents: 550, quantity: 1 },
+    ]);
+    assert.equal(body.itemCount, 6);
+    assert.equal(body.subtotalCents, 5550);
+    assert.equal(body.discountedCents, 5550);
+    assert.equal(body.taxCents, 444);
+    assert.equal(body.totalCents, 5994);
+    assert.equal(body.orderTotal, 5994);
+  });
+});
+
+test("POST /orders/total rejects a duplicate SKU with conflicting unit prices as 400 naming the SKU", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        lines: [
+          { sku: "A", unitPriceCents: 1000, quantity: 1 },
+          { sku: "B", unitPriceCents: 550, quantity: 1 },
+          { sku: "A", unitPriceCents: 1001, quantity: 2 },
+        ],
+      }),
+    });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.deepEqual(Object.keys(body), ["error"]);
+    assert.match(body.error, /A/);
+    assert.equal("totalCents" in body, false);
+  });
+});
+
+test("POST /orders/total rejects a merged quantity above the cap as 400 without success totals", async () => {
+  await withServer(async (port) => {
+    const response = await fetch(`http://127.0.0.1:${port}/orders/total`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        lines: [
+          { sku: "CAP", unitPriceCents: 100, quantity: 2627098 },
+          { sku: "CAP", unitPriceCents: 100, quantity: 2 },
+        ],
+      }),
+    });
+    assert.equal(response.status, 400);
+    const body = await response.json();
+    assert.deepEqual(Object.keys(body), ["error"]);
+    assert.equal(body.error, "quantity above 2627099 for CAP");
+    assert.equal("totalCents" in body, false);
   });
 });
 
