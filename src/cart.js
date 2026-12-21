@@ -11,6 +11,37 @@ export function lineTotal(line) {
   return line.unitPriceCents * line.quantity;
 }
 
+// Merge lines that share a SKU. Returns new line objects, preserving the
+// first-seen SKU order. Input lines are not mutated.
+export function mergeLines(lines) {
+  const merged = [];
+  const bySku = new Map();
+  for (const line of lines) {
+    if (!Number.isInteger(line.quantity) || line.quantity < 1) {
+      throw new RangeError(`invalid quantity for ${line.sku}`);
+    }
+    const existing = bySku.get(line.sku);
+    if (existing === undefined) {
+      if (line.quantity > MAX_LINE_QUANTITY) {
+        throw new RangeError(`quantity above ${MAX_LINE_QUANTITY} for ${line.sku}`);
+      }
+      const copy = { sku: line.sku, unitPriceCents: line.unitPriceCents, quantity: line.quantity };
+      bySku.set(line.sku, copy);
+      merged.push(copy);
+      continue;
+    }
+    if (line.unitPriceCents !== existing.unitPriceCents) {
+      throw new RangeError(`conflicting unit price for ${line.sku}`);
+    }
+    const quantity = existing.quantity + line.quantity;
+    if (quantity > MAX_LINE_QUANTITY) {
+      throw new RangeError(`quantity above ${MAX_LINE_QUANTITY} for ${line.sku}`);
+    }
+    existing.quantity = quantity;
+  }
+  return merged;
+}
+
 export function subtotal(lines) {
   return lines.reduce((sum, line) => sum + lineTotal(line), 0);
 }
